@@ -55,3 +55,17 @@ class SharedFile(models.Model):
 
     def __str__(self):
         return self.original_name
+
+
+class FileActivity(models.Model):
+    """Idempotent projection of Kafka upload/download events."""
+    event_id = models.UUIDField(unique=True)
+    file = models.ForeignKey(SharedFile, on_delete=models.CASCADE, related_name='activity')
+    kind = models.CharField(max_length=16, choices=[('uploaded', 'Uploaded'), ('downloaded', 'Downloaded')])
+    occurred_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-occurred_at', '-pk']
+
+    def __str__(self):
+        return f'{self.kind}: {self.file_id}'

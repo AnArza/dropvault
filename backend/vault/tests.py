@@ -7,7 +7,9 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 from .management.commands.cleanup_expired import Command
-from .models import SharedFile
+from .models import SharedFile, FileActivity
+from .management.commands.consume_activity import process_event
+from uuid import uuid4
 
 
 class DropVaultTests(TestCase):
@@ -89,3 +91,34 @@ class DropVaultTests(TestCase):
             'file': SimpleUploadedFile('tiny.txt', b'ok'), 'password': 'abc'
         }, format='multipart')
         self.assertEqual(response.status_code, 400)
+
+
+    @patch('vault.views.publish_activity')
+    def test_producer_events_only_on_success(self, publish):
+        upload = self.upload(max_downloads='1')
+        publish.assert_called_once_with(upload['token'], 'uploaded')
+        url = f'/api/shares/{upload["token"]}/download/'
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post(url, {}, format='json')
+        self.assertEqual(res.status_code, 200)
+        b''.join(res.streaming_content)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 410)
+        self.assertEqual(publish.call_count, 2)
+        publish.assert_any_call(upload['token'], 'downloaded')
+
+    def test_consumer_idempotent_and_stats_private(self):
+        upload = self.upload(max_downloads='5')
+        event = {
+            'event_id': str(uuid4()),
+            'token': upload['token'],
+            'type': 'uploaded',
+            'occurred_at': timezone.now().isoformat(),
+        }
+        self.assertTrue(process_event(event))
+        self.assertTrue(process_event(event))
+        self.assertEqual(FileActivity.objects.count(), 1)
+        url = f'/api/files/{upload["token"]}/stats/'
+        self.assertEqual(self.client.get(url).status_code, 403)
+        data = self.client.get(url, HTTP_X_MANAGE_KEY=upload['manage_key']).data
+        self.assertEqual(len(data['activity']), 1)
+        self.assertEqual(data['activity'][0]['type'], 'uploaded')
