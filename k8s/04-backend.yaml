@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app: dropvault-backend
+spec:
+  selector:
+    app: dropvault-backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dropvault-backend
+  labels:
+    app: dropvault-backend
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # A single writer owns the uploads PVC in this local setup.
+  selector:
+    matchLabels:
+      app: dropvault-backend
+  template:
+    metadata:
+      labels:
+        app: dropvault-backend
+    spec:
+      initContainers:
+        - name: prepare-upload-permissions
+          image: busybox:1.36
+          command: [sh, -c, "chown -R 1000:1000 /app/uploads"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+      containers:
+        - name: backend
+          image: anarza/dropvault-backend:1.0
+          imagePullPolicy: IfNotPresent
+          command: [sh, -c]
+          args:
+            - >-
+              python manage.py migrate --noinput &&
+              exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120
+          envFrom:
+            - configMapRef:
+                name: dropvault-config
+            - secretRef:
+                name: dropvault-secrets
+          ports:
+            - name: http
+              containerPort: 8000
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+          readinessProbe:
+            httpGet:
+              path: /api/health/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: backend
+            periodSeconds: 5
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health/
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: backend
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploaded-files
