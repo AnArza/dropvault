@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dropvault-config
+  labels:
+    app.kubernetes.io/part-of: dropvault
+data:
+  POSTGRES_DB: dropvault
+  POSTGRES_USER: dropvault
+  POSTGRES_HOST: db
+  DJANGO_DEBUG: "0"
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,backend,nginx"
+  MEDIA_ROOT: /app/uploads
