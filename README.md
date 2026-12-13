@@ -2,7 +2,7 @@
 
 **Self-hosted file sharing with expiring links, optional passwords, and download limits.**
 
-Built with React, TypeScript, Django REST Framework, PostgreSQL, Nginx, and Docker Compose.
+Built with React, TypeScript, Django REST Framework, PostgreSQL, Nginx, Docker Compose, Kubernetes, and Kafka.
 
 ## Features
 
@@ -11,7 +11,7 @@ Built with React, TypeScript, Django REST Framework, PostgreSQL, Nginx, and Dock
 - Per-link download limits, including one-time and unlimited downloads
 - Optional password protection
 - Automatic access blocking when a link expires or reaches its limit
-- Private download statistics accessible with a separate management key
+- Private download statistics and Kafka-powered upload/download activity history accessible with a separate management key
 - Periodic cleanup of expired or exhausted files
 - Persistent files and database data across container restarts
 
@@ -38,6 +38,8 @@ The API is available via Nginx at **http://localhost:8091/api/**. The backend's 
 | `backend` | Django REST API running with Gunicorn |
 | `db` | PostgreSQL metadata and counters |
 | `cleanup` | Periodic removal of expired or exhausted files |
+| `kafka` | Local event broker for upload/download activity |
+| `activity-consumer` | Reads Kafka events and stores private activity history |
 
 The `nginx` service is built from `frontend/Dockerfile`. That Dockerfile first compiles React with Node.js, then puts the built static assets into an Nginx image. The `cleanup` service runs a separate process from the **same backend image** and shares the upload volume and database.
 
@@ -167,10 +169,17 @@ docker compose build
 docker compose push backend nginx
 ```
 
-This publishes two images: `YOUR_USERNAME/dropvault-backend:1.0` and `YOUR_USERNAME/dropvault-frontend:1.0`. The cleanup service reuses the backend image.
+This publishes two images: `YOUR_USERNAME/dropvault-backend:2.0` and `YOUR_USERNAME/dropvault-frontend:2.0`. The cleanup and activity-consumer services reuse the backend image.
 
 ## Security notes
 
 DropVault is configured for local access by default (`127.0.0.1:8091`). It is not configured for public hosting out of the box. Before opening it to the internet, add HTTPS, stronger shared rate limiting, storage quotas, file scanning, appropriate retention policies, and operational monitoring. Passwords are hashed and files are only served after Django's access checks; however, stored files are not end-to-end encrypted. Keep `.env` and management keys private.
 
 The project is licensed under MIT. See [LICENSE](LICENSE) and [DESIGN.md](DESIGN.md) for implementation details.
+
+
+## Kafka activity history
+
+When Kafka is configured, Django acts as a producer for `uploaded` and `downloaded` events on `dropvault.activity`. A separate consumer stores an idempotent activity timeline in PostgreSQL. The owner can expand **Kafka activity** for each file on the **My uploads** page. Original synchronous download-limit enforcement remains authoritative even if Kafka is unavailable. See [MESSAGING.md](MESSAGING.md) for the deployment steps and limitations.
+
+Minikube deployment uses the Kubernetes manifests in [`k8s/`](k8s/) and [KUBERNETES.md](KUBERNETES.md).

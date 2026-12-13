@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from .models import SharedFile
+from .events import publish_activity
 from .serializers import UploadSerializer
 
 
@@ -44,6 +45,7 @@ class UploadView(APIView):
         serializer = UploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         entry, manage_key = serializer.save()
+        publish_activity(entry.public_token, 'uploaded')
         return Response({
             **public_info(entry),
             'share_path': f'/s/{entry.public_token}',
@@ -82,6 +84,7 @@ class DownloadView(APIView):
                 return Response({'detail': 'File is unavailable on the server.'}, status=status.HTTP_410_GONE)
             entry.download_count += 1
             entry.save(update_fields=['download_count'])
+            transaction.on_commit(lambda: publish_activity(entry.public_token, 'downloaded'))
 
         # A count records a download START, not proof of successful transfer completion.
         response = FileResponse(file_handle, as_attachment=True, filename=entry.original_name, content_type='application/octet-stream')
@@ -100,4 +103,8 @@ class StatsView(APIView):
             **public_info(entry),
             'download_count': entry.download_count,
             'file_deleted': entry.deleted_at is not None,
+            'activity': [
+                {'event_id': str(item.event_id), 'type': item.kind, 'occurred_at': item.occurred_at.isoformat()}
+                for item in entry.activity.all()[:30]
+            ],
         })

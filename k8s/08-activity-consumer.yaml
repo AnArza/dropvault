@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dropvault-activity-consumer
+  labels:
+    app: dropvault-activity-consumer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dropvault-activity-consumer
+  template:
+    metadata:
+      labels:
+        app: dropvault-activity-consumer
+    spec:
+      containers:
+        - name: activity-consumer
+          image: anarza/dropvault-backend:2.0
+          imagePullPolicy: IfNotPresent
+          command: [python, manage.py, consume_activity]
+          envFrom:
+            - configMapRef:
+                name: dropvault-config
+            - secretRef:
+                name: dropvault-secrets
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi

@@ -41,7 +41,7 @@ spec:
               mountPath: /app/uploads
       containers:
         - name: backend
-          image: anarza/dropvault-backend:1.0
+          image: anarza/dropvault-backend:2.0
           imagePullPolicy: IfNotPresent
           command: [sh, -c]
           args:

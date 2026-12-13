@@ -21,7 +21,7 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cleanup
-              image: anarza/dropvault-backend:1.0
+              image: anarza/dropvault-backend:2.0
               imagePullPolicy: IfNotPresent
               command: [python, manage.py, cleanup_expired]
               envFrom:
